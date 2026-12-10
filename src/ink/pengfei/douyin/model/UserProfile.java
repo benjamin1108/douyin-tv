@@ -12,6 +12,7 @@ public class UserProfile {
     public long following;
     public long awemes;
     public long likes;
+    public int mixCount;
 
     public static UserProfile from(JSONObject user) {
         if (user == null) return null;
@@ -33,6 +34,7 @@ public class UserProfile {
         p.following = user.optLong("following_count");
         p.awemes = user.optLong("aweme_count");
         p.likes = user.optLong("total_favorited");
+        p.mixCount = Math.max(0, user.optInt("mix_count", 0));
         return p;
     }
 }

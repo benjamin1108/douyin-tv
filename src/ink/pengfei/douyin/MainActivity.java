@@ -915,10 +915,7 @@ public class MainActivity extends Activity implements FeedView.Host {
             toast("作者信息缺失");
             return;
         }
-        Intent i = new Intent(this, ProfileActivity.class);
-        i.putExtra("secUid", a.authorSecUid);
-        i.putExtra("name", a.authorName);
-        startActivity(i);
+        ProfileActivity.open(this, a);
     }
 
     @Override

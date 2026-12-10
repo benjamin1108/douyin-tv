@@ -4,6 +4,7 @@ import ink.pengfei.douyin.model.Aweme;
 import ink.pengfei.douyin.model.CommentItem;
 import ink.pengfei.douyin.model.Friend;
 import ink.pengfei.douyin.model.LiveRoom;
+import ink.pengfei.douyin.model.MixInfo;
 import ink.pengfei.douyin.model.UserProfile;
 import ink.pengfei.douyin.util.Diag;
 
@@ -726,9 +727,105 @@ public final class DouyinApi {
         p.put("max_cursor", String.valueOf(maxCursor));
         p.put("locate_query", "false");
         p.put("publish_video_strategy_type", "2");
+        String svid = ensureVerifyFp();
+        p.put("verifyFp", svid);
+        p.put("fp", svid);
         p.put("msToken", cookies.get("msToken"));
-        JSONObject o = json(getJson(HOST, "/aweme/v1/web/aweme/post/", p, HOST + "/user/" + secUid, true));
+        p.remove("webid");
+        String path = "/aweme/v1/web/aweme/post/";
+        String referer = HOST + "/user/" + secUid;
+        JSONObject o = fetchWebListJson(path, p, referer);
         return new AwemePage(o, "max_cursor", false);
+    }
+
+    /** 定位作者主页中指定作品周围的视频窗口（用于超长作品列表深层快速定位）。 */
+    public AwemePage locatePostPage(String secUid, String locateAwemeId, long locateCursorMs) throws IOException {
+        Map<String, String> p = base();
+        p.put("sec_user_id", secUid);
+        p.put("count", "18");
+        p.put("max_cursor", "0");
+        p.put("locate_item_id", locateAwemeId == null ? "" : locateAwemeId);
+        if (locateCursorMs > 0L) p.put("locate_item_cursor", String.valueOf(locateCursorMs));
+        p.put("locate_query", "true");
+        p.put("publish_video_strategy_type", "2");
+        String svid = ensureVerifyFp();
+        p.put("verifyFp", svid);
+        p.put("fp", svid);
+        p.put("msToken", cookies.get("msToken"));
+        p.remove("webid");
+        String path = "/aweme/v1/web/aweme/post/";
+        String referer = HOST + "/user/" + secUid
+                + (locateAwemeId == null || locateAwemeId.isEmpty() ? "" : ("?vid=" + locateAwemeId));
+        JSONObject o = fetchWebListJson(path, p, referer);
+        return new AwemePage(o, "max_cursor", false);
+    }
+
+    public static final class MixListPage {
+        public final List<MixInfo> items = new ArrayList<>();
+        public final long nextCursor;
+        public final boolean hasMore;
+
+        private MixListPage(JSONObject response, long reqCursor) throws IOException {
+            if (response == null || response.optInt("status_code", 0) != 0) {
+                throw new IOException("抖音未返回合集列表");
+            }
+            items.addAll(MixInfo.list(response.optJSONArray("mix_infos")));
+            nextCursor = response.optLong("cursor", 0L);
+            boolean moreFlag = response.optBoolean("has_more", false) || response.optInt("has_more", 0) == 1;
+            hasMore = moreFlag && !items.isEmpty() && nextCursor > reqCursor;
+        }
+    }
+
+    /** 分页获取创作者的合集 / 专辑列表（/aweme/v1/web/mix/list/）。 */
+    public MixListPage mixListPage(String secUid, long cursor, int count) throws IOException {
+        Map<String, String> p = base();
+        p.put("sec_user_id", secUid);
+        p.put("count", String.valueOf(Math.max(8, Math.min(24, count))));
+        p.put("cursor", String.valueOf(Math.max(0L, cursor)));
+        String svid = ensureVerifyFp();
+        p.put("verifyFp", svid);
+        p.put("fp", svid);
+        p.put("msToken", cookies.get("msToken"));
+        p.remove("webid");
+        String path = "/aweme/v1/web/mix/list/";
+        String referer = HOST + "/user/" + secUid;
+        JSONObject o = fetchWebListJson(path, p, referer);
+        return new MixListPage(o, cursor);
+    }
+
+    /** 按 0 基剧集偏移 cursor 分页获取指定合集 / 专辑内的视频剧集列表（/aweme/v1/web/mix/aweme/）。 */
+    public AwemePage mixAwemePage(String mixId, long cursor, int count) throws IOException {
+        Map<String, String> p = base();
+        p.put("mix_id", mixId);
+        p.put("cursor", String.valueOf(Math.max(0L, cursor)));
+        p.put("count", String.valueOf(Math.max(5, Math.min(24, count))));
+        String svid = ensureVerifyFp();
+        p.put("verifyFp", svid);
+        p.put("fp", svid);
+        p.put("msToken", cookies.get("msToken"));
+        p.remove("webid");
+        String path = "/aweme/v1/web/mix/aweme/";
+        String referer = HOST + "/collection/" + mixId;
+        JSONObject o = fetchWebListJson(path, p, referer);
+        return new AwemePage(o, "cursor", false);
+    }
+
+    private JSONObject fetchWebListJson(String path, Map<String, String> params, String referer) throws IOException {
+        JSONObject o = null;
+        if (loggedIn()) {
+            o = json(getAuthedJson(HOST, path, params, referer));
+            if (o != null && o.optInt("status_code", 0) != 0) o = null;
+        }
+        if (o == null) {
+            o = json(getJson(HOST, path, params, referer, true));
+        }
+        if (o == null) {
+            android.os.SystemClock.sleep(360);
+            String tok = cookies.get("msToken");
+            params.put("msToken", tok == null ? "" : tok);
+            o = json(getJson(HOST, path, params, referer, true));
+        }
+        return o;
     }
 
     public Aweme detail(String awemeId) {
@@ -1354,6 +1451,7 @@ public final class DouyinApi {
     public static final class AwemePage {
         public final List<Aweme> items = new ArrayList<>();
         public final long nextCursor;
+        public final long minCursor;
         public final boolean hasMore;
 
         private AwemePage(JSONObject response, String cursorField, boolean liked) throws IOException {
@@ -1365,6 +1463,7 @@ public final class DouyinApi {
                 throw new IOException("抖音未返回作品列表");
             }
             nextCursor = response.optLong(cursorField);
+            minCursor = response.optLong("min_cursor", 0L);
             hasMore = response.optBoolean("has_more") || response.optInt("has_more") == 1;
             for (Aweme item : Aweme.list(response.optJSONArray("aweme_list"))) {
                 if (item.images) continue;

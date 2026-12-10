@@ -38,6 +38,17 @@ public class PlayerActivity extends Activity implements FeedView.Host {
     private static List<Aweme> handoffList;
     private static Pager handoffPager;
     private static boolean handoffShared;
+    private static Aweme lastViewed;
+
+    public static void clearLastViewed() {
+        lastViewed = null;
+    }
+
+    public static Aweme consumeLastViewed() {
+        Aweme a = lastViewed;
+        lastViewed = null;
+        return a;
+    }
 
     private FeedView feed;
     private TextView hint;
@@ -145,6 +156,7 @@ public class PlayerActivity extends Activity implements FeedView.Host {
                 return;
             }
             int idx = Math.max(0, Math.min(startIndex, items.size() - 1));
+            lastViewed = items.get(idx);
             feed.showItems(items, idx);
             if (idx >= items.size() - 2 && pager != null && pager.hasMore()) {
                 loadMoreFromPager();
@@ -274,10 +286,7 @@ public class PlayerActivity extends Activity implements FeedView.Host {
     @Override
     public void onOpenProfile(Aweme a) {
         if (a == null || a.authorSecUid == null || a.authorSecUid.isEmpty()) return;
-        Intent i = new Intent(this, ProfileActivity.class);
-        i.putExtra("secUid", a.authorSecUid);
-        i.putExtra("name", a.authorName);
-        startActivity(i);
+        ProfileActivity.open(this, a);
     }
 
     @Override
@@ -321,6 +330,7 @@ public class PlayerActivity extends Activity implements FeedView.Host {
 
     @Override
     public void onItemChanged(Aweme a) {
+        if (a != null) lastViewed = a;
         if (a != null && ("recent".equals(mode) || "history".equals(mode))) {
             refreshCurrentDetail(a);
         }
@@ -353,7 +363,10 @@ public class PlayerActivity extends Activity implements FeedView.Host {
     protected void onPause() {
         super.onPause();
         backDown = false;
-        if (feed != null) feed.stop();
+        if (feed != null) {
+            if (feed.current() != null) lastViewed = feed.current();
+            feed.stop();
+        }
     }
 
     @Override

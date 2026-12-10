@@ -113,6 +113,11 @@ public class Aweme {
     public int userCollected;
     public String ipAttribution = "";
     public String musicTitle = "";
+    public boolean isTop;
+    public String mixId = "";
+    public String mixName = "";
+    public int mixCurrentEpisode;
+    public int mixTotalEpisodes;
     public boolean images;
     public boolean isAd;
     public String videoUri = "";
@@ -325,7 +330,15 @@ public class Aweme {
                 || o.optInt("collect_stat", 0) == 1
                 || o.optInt("is_collects_selected", 0) == 1) ? 1 : 0;
         a.ipAttribution = parseRegion(o);
+        a.isTop = o.optInt("is_top", 0) == 1 || o.optBoolean("is_top", false);
         a.isAd = looksLikeAd(o);
+        MixInfo mix = MixInfo.from(o.optJSONObject("mix_info"));
+        if (mix != null) {
+            a.mixId = mix.mixId;
+            a.mixName = mix.mixName;
+            a.mixCurrentEpisode = mix.currentEpisode;
+            a.mixTotalEpisodes = mix.updatedToEpisode;
+        }
         JSONObject stats = o.optJSONObject("statistics");
         if (stats != null) {
             a.diggCount = stats.optLong("digg_count");

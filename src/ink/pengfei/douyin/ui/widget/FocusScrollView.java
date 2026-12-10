@@ -65,10 +65,38 @@ public class FocusScrollView extends ScrollView {
         return true;
     }
 
-    public void scrollFocusedChildIntoView(View focused) {
+    public void scrollFocusedChildIntoView(final View focused) {
         if (focused == null || !shouldScrollOnFocus(focused) || !isDescendant(focused)) return;
+        if (getHeight() <= 0 || focused.getHeight() <= 0 || isLayoutRequested() || focused.isLayoutRequested()) {
+            final android.view.ViewTreeObserver vto = getViewTreeObserver();
+            if (vto.isAlive()) {
+                vto.addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        if (getViewTreeObserver().isAlive()) {
+                            getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        }
+                        scrollFocusedChildIntoViewNow(focused);
+                    }
+                });
+            }
+            return;
+        }
+        scrollFocusedChildIntoViewNow(focused);
+    }
+
+    private void scrollFocusedChildIntoViewNow(View focused) {
+        if (focused == null || !focused.isFocused() || !shouldScrollOnFocus(focused) || !isDescendant(focused)) return;
+        if (getHeight() <= 0 || focused.getHeight() <= 0) return;
         Rect rect = new Rect(0, 0, focused.getWidth(), focused.getHeight());
         offsetDescendantRectToMyCoords(focused, rect);
+        int pad = Math.min(ink.pengfei.douyin.ui.Ui.dp(getContext(), 32),
+                Math.max(0, (getHeight() - rect.height()) / 3));
+        if (pad > 0) {
+            rect.top = Math.max(0, rect.top - pad);
+            View content = getChildCount() > 0 ? getChildAt(0) : null;
+            int maxBottom = content != null && content.getHeight() > 0 ? content.getHeight() : rect.bottom + pad;
+            rect.bottom = Math.min(maxBottom, rect.bottom + pad);
+        }
         int delta = super.computeScrollDeltaToGetChildRectOnScreen(rect);
         if (delta != 0) smoothScrollBy(0, delta);
     }

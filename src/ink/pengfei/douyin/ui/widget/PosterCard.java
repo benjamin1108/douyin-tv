@@ -150,6 +150,11 @@ public class PosterCard extends LinearLayout {
         badge.setTextColor(color);
     }
 
+    public void setTopBadgeColors(int bgColor, int fgColor) {
+        topBadge.setBackground(Ui.round(getContext(), bgColor != 0 ? bgColor : 0x99000000, 6));
+        topBadge.setTextColor(fgColor != 0 ? fgColor : Ui.VIDEO_TEXT);
+    }
+
     public TextView titleView() { return titleView; }
 
     public int cardWidth() { return cardW; }

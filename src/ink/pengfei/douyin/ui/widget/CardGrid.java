@@ -18,6 +18,8 @@ public class CardGrid extends LinearLayout {
         public String title = "";
         public String badge = "";
         public String topBadge = "";
+        public int topBadgeBg;
+        public int topBadgeFg;
         public String subtitle = "";
         public Object payload;
 
@@ -279,6 +281,7 @@ public class CardGrid extends LinearLayout {
         card.id = item.id;
         card.payload = item.payload;
         card.bind(item.cover, item.title, item.badge, item.topBadge, item.subtitle);
+        card.setTopBadgeColors(item.topBadgeBg, item.topBadgeFg);
         card.setTag(index);
         card.setOnClickListener(v -> {
             if (!v.hasFocus()) v.requestFocus();
@@ -289,6 +292,27 @@ public class CardGrid extends LinearLayout {
 
     public void focusFirst() {
         focusIndex(0);
+    }
+
+    public int focusedIndex() {
+        View f = hasFocus() ? findFocus() : null;
+        return f == null ? -1 : indexOfTaggedAncestor(f);
+    }
+
+    public int indexOfId(String id) {
+        if (id == null || id.isEmpty()) return -1;
+        for (int i = 0; i < data.size(); i++) {
+            Card c = data.get(i);
+            if (c != null && id.equals(c.id)) return i;
+        }
+        return -1;
+    }
+
+    public boolean focusById(String id) {
+        int idx = indexOfId(id);
+        if (idx < 0) return false;
+        focusIndex(idx);
+        return true;
     }
 
     public void focusIndex(int index) {

@@ -109,6 +109,10 @@ public final class Store {
             a.shareCount = o.optLong("shareCount");
             a.ipAttribution = o.optString("ipAttribution", "");
             a.musicTitle = o.optString("musicTitle", "");
+            a.mixId = o.optString("mixId", "");
+            a.mixName = o.optString("mixName", "");
+            a.mixCurrentEpisode = o.optInt("mixCurrentEpisode", 0);
+            a.mixTotalEpisodes = o.optInt("mixTotalEpisodes", 0);
             JSONArray urls = o.optJSONArray("urls");
             if (urls != null) {
                 for (int k = 0; k < urls.length(); k++) a.playUrls.add(urls.optString(k));
@@ -152,6 +156,12 @@ public final class Store {
         o.put("shareCount", a.shareCount);
         if (a.ipAttribution != null && !a.ipAttribution.isEmpty()) o.put("ipAttribution", a.ipAttribution);
         if (a.musicTitle != null && !a.musicTitle.isEmpty()) o.put("musicTitle", a.musicTitle);
+        if (a.mixId != null && !a.mixId.isEmpty()) {
+            o.put("mixId", a.mixId);
+            if (a.mixName != null && !a.mixName.isEmpty()) o.put("mixName", a.mixName);
+            if (a.mixCurrentEpisode > 0) o.put("mixCurrentEpisode", a.mixCurrentEpisode);
+            if (a.mixTotalEpisodes > 0) o.put("mixTotalEpisodes", a.mixTotalEpisodes);
+        }
         JSONArray urls = new JSONArray();
         for (int i = 0; i < Math.min(a.playUrls.size(), 3); i++) urls.put(a.playUrls.get(i));
         o.put("urls", urls);

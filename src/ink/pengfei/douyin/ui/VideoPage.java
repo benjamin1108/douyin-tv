@@ -607,7 +607,7 @@ public class VideoPage extends FrameLayout {
         return button;
     }
 
-    /** 抖音原生顶部圆形作者头像入口（白边圆环 + 底部小徽标，聚焦亮环放大）。 */
+    /** 抖音顶部圆形作者头像入口（白边圆环，聚焦亮环放大）。 */
     private static final class AvatarRailButton extends FrameLayout {
         private final RoundFrame ring;
         private final TextView initialTv;
@@ -621,6 +621,7 @@ public class VideoPage extends FrameLayout {
             setClipToPadding(false);
             if (Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false);
             setContentDescription("作者主页");
+            setMinimumWidth(Ui.dp(c, 56));
 
             ring = RoundFrame.circle(c);
             ring.setBackgroundColor(0xFF28302D);
@@ -631,18 +632,9 @@ public class VideoPage extends FrameLayout {
             avatarIv = new android.widget.ImageView(c);
             avatarIv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
             ring.addView(avatarIv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            addView(ring, new LayoutParams(Ui.dp(c, 44), Ui.dp(c, 44), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+            addView(ring, new LayoutParams(Ui.dp(c, 44), Ui.dp(c, 44), Gravity.CENTER));
 
-            FrameLayout plusBadge = new FrameLayout(c);
-            plusBadge.setBackground(Ui.roundStroke(c, DOUYIN_RED, 9, 0xFFFFFFFF, 1.2f));
-            IconView plusIcon = new IconView(c, IconView.PLUS, 10);
-            plusIcon.setColor(Color.WHITE);
-            plusBadge.addView(plusIcon, new LayoutParams(Ui.dp(c, 10), Ui.dp(c, 10), Gravity.CENTER));
-            LayoutParams badgeLp = new LayoutParams(Ui.dp(c, 17), Ui.dp(c, 17),
-                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            addView(plusBadge, badgeLp);
-
-            setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 54), Ui.dp(c, 51)));
+            setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 56), Ui.dp(c, 46)));
             setOnClickListener(v -> { if (onClick != null) onClick.run(); });
             repaint();
         }

@@ -66,7 +66,7 @@ final class UpdateInstaller {
 
     private static boolean startIfHandled(Activity a, Intent intent) {
         try {
-            if (intent.resolveActivity(a.getPackageManager()) == null) return false;
+            // Android 11 起，包可见性限制会让 resolveActivity 漏掉仍可直接启动的安装器。
             a.startActivity(intent);
             return true;
         } catch (Throwable e) {

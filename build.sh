@@ -58,7 +58,7 @@ fi
     -I "$PLATFORM" \
     --manifest "$ROOT/AndroidManifest.xml" \
     --min-sdk-version 23 \
-    --target-sdk-version 28 \
+    --target-sdk-version 35 \
     --version-code "$VERSION_CODE" \
     --version-name "$VERSION_NAME" \
     --replace-version \

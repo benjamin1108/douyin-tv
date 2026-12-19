@@ -1,33 +1,59 @@
 package ink.pengfei.douyin.update;
 
-import android.content.Context;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
-/**
- * 检查更新的唯一配置点。应用 ID 取自运行时包名，版本号取自安装包自身。
- */
+/** 正式版只从本仓库的 GitHub Releases 获取元数据和安装包。 */
 final class UpdateConfig {
     private UpdateConfig() {}
 
-    /** 更新登记服务（走边缘加速）。 */
-    static volatile String BASE = "https://update.pengfei.ink";
-
-    /** 渠道由安装包清单的 douyin.update.channel 决定（stable / test），默认正式版。 */
-    static String channel(Context c) {
-        try {
-            ApplicationInfo ai = c.getPackageManager().getApplicationInfo(c.getPackageName(), PackageManager.GET_META_DATA);
-            String v = ai.metaData == null ? null : ai.metaData.getString("douyin.update.channel");
-            if (v != null && v.matches("[a-z][a-z0-9_-]{0,19}")) return v;
-        } catch (Throwable ignored) {}
-        return "stable";
-    }
-
-    /** 自动检查的最短间隔（测试渠道 1 分钟，方便反复验证更新流程）。 */
-    static long checkInterval(Context c) {
-        return "test".equals(channel(c)) ? 60_000L : CHECK_INTERVAL_MS;
-    }
-
+    static final String PACKAGE = "ink.pengfei.douyin";
+    private static final String REPO = "/benjamin1108/douyin-tv/releases/";
+    static final String MANIFEST = "https://github.com" + REPO + "latest/download/update.json";
+    static final String DOWNLOAD = "https://github.com" + REPO + "download/v";
     static final long CHECK_INTERVAL_MS = 10 * 60_000L;
-    static final int CONNECT_TIMEOUT_MS = 4_000, READ_TIMEOUT_MS = 6_000;
+
+    static boolean trusted(URL url) {
+        if (!"https".equalsIgnoreCase(url.getProtocol()) || url.getUserInfo() != null
+                || (url.getPort() != -1 && url.getPort() != 443) || url.getRef() != null) return false;
+        String host = url.getHost();
+        if ("github.com".equalsIgnoreCase(host)) {
+            return MANIFEST.equals(url.toString())
+                    || url.getPath().matches(REPO + "download/v[0-9.]+/(update\\.json|DouyinTV-[0-9.]+\\.apk)");
+        }
+        return "release-assets.githubusercontent.com".equalsIgnoreCase(host)
+                || "objects.githubusercontent.com".equalsIgnoreCase(host)
+                || "github-releases.githubusercontent.com".equalsIgnoreCase(host);
+    }
+
+    /** 每一跳都校验目标。下载续传时在 GitHub 的资产服务器也发送 Range。 */
+    static HttpURLConnection open(String address, long offset) throws IOException {
+        URL url = new URL(address);
+        for (int hop = 0; hop <= 5; hop++) {
+            if (!trusted(url)) throw new IOException("Unexpected release origin");
+            HttpURLConnection h = (HttpURLConnection) url.openConnection();
+            boolean keep = false;
+            try {
+                h.setInstanceFollowRedirects(false);
+                h.setUseCaches(false);
+                h.setConnectTimeout(6000);
+                h.setReadTimeout(15000);
+                h.setRequestProperty("User-Agent", "DouyinTV");
+                h.setRequestProperty("Accept-Encoding", "identity");
+                if (offset > 0) h.setRequestProperty("Range", "bytes=" + offset + "-");
+                int code = h.getResponseCode();
+                if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) {
+                    keep = true;
+                    return h;
+                }
+                String next = h.getHeaderField("Location");
+                if (next == null || next.isEmpty()) throw new IOException("Missing redirect");
+                url = new URL(url, next);
+            } finally {
+                if (!keep) h.disconnect();
+            }
+        }
+        throw new IOException("Too many release redirects");
+    }
 }

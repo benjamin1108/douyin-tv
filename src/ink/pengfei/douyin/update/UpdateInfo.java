@@ -2,47 +2,51 @@ package ink.pengfei.douyin.update;
 
 import org.json.JSONObject;
 
-/** 服务端返回的一个可用新版本。 */
+/** update.json 的不可变快照。下载地址由已验证的版本和文件名推导。 */
 final class UpdateInfo {
-    final String versionName, url, sha256, notes, kind;
-    final int versionCode, lastFullVersionCode;
+    final String versionName, url, sha256, notes;
+    final int versionCode;
     final long size;
 
     UpdateInfo(JSONObject j) {
-        this(j, 0);
-    }
-
-    UpdateInfo(JSONObject j, int currentVersionCode) {
-        versionName = j.optString("versionName");
-        versionCode = j.optInt("versionCode");
-        url = j.optString("url");
-        sha256 = j.optString("sha256").toLowerCase(java.util.Locale.US);
-        notes = j.optString("notes");
-        size = j.optLong("size");
-        String rawKind = j.optString("kind", "full");
-        int lastFull = j.optInt("lastFullVersionCode", "full".equals(rawKind) ? versionCode : 0);
-        lastFullVersionCode = lastFull;
-        // 若当前旧版本与最新版本之间存在未安装的 full 重要更新（currentVersionCode < lastFullVersionCode），
-        // 即使最新版自身标记为 signature 静默更新，也必须按 full 弹窗提示更新。
-        if ("signature".equals(rawKind) && currentVersionCode > 0 && lastFull > currentVersionCode) {
-            kind = "full";
-        } else {
-            kind = rawKind;
+        long code = integer(j.opt("versionCode"));
+        size = integer(j.opt("size"));
+        versionName = string(j, "versionName");
+        sha256 = string(j, "sha256");
+        notes = string(j, "notes");
+        String apk = string(j, "apk");
+        if (integer(j.opt("schema")) != 1 || !UpdateConfig.PACKAGE.equals(j.opt("packageName"))
+                || code <= 0 || code > Integer.MAX_VALUE || size <= 0 || size > 128L * 1024 * 1024
+                || !versionName.matches("[0-9]{1,9}(\\.[0-9]{1,9}){2}")
+                || !apk.equals("DouyinTV-" + versionName + ".apk") || !sha256.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid update manifest");
         }
+        versionCode = (int) code;
+        url = UpdateConfig.DOWNLOAD + versionName + "/" + apk;
     }
 
-    /** 只更新了签名模块：不打扰用户，只在关于页展示。 */
-    boolean quiet() {
-        return "signature".equals(kind);
+    private static long integer(Object value) {
+        if (value instanceof Integer || value instanceof Long) return ((Number) value).longValue();
+        throw new IllegalArgumentException("Integer expected");
     }
 
-    /** 字段齐全且下载地址是 https，才认为可信。 */
-    boolean valid() {
-        return versionCode > 0 && !versionName.isEmpty() && url.startsWith("https://")
-                && sha256.length() == 64 && size > 0;
+    private static String string(JSONObject j, String key) {
+        Object value = j.opt(key);
+        if (value instanceof String) return (String) value;
+        throw new IllegalArgumentException("Missing " + key);
     }
 
-    String fileName() {
-        return "update-" + versionCode + ".apk";
+    boolean newerThan(long installedCode, String installedName) {
+        if (installedCode <= 0 || versionCode <= installedCode) return false;
+        if (installedName == null || !installedName.matches("[0-9]{1,9}(\\.[0-9]{1,9})*")) return false;
+        String[] next = versionName.split("\\."), current = installedName.split("\\.");
+        for (int i = 0; i < Math.max(next.length, current.length); i++) {
+            int a = i < next.length ? Integer.parseInt(next[i]) : 0;
+            int b = i < current.length ? Integer.parseInt(current[i]) : 0;
+            if (a != b) return a > b;
+        }
+        return true; // 允许版本名相同但构建号更高的修正版。
     }
+
+    String fileName() { return "update-" + versionCode + ".apk"; }
 }

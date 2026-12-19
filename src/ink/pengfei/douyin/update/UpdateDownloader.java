@@ -4,10 +4,10 @@ import android.content.Context;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.security.MessageDigest;
 
 /** 断点续传下载 + SHA-256 校验。线程内同步执行，调用方放到后台线程。 */
@@ -28,18 +28,20 @@ final class UpdateDownloader {
     File download(Context c, UpdateInfo info, Progress p) {
         File out = new File(dir(c), info.fileName()), part = new File(dir(c), info.fileName() + ".part");
         try {
-            if (out.isFile() && verify(out, info)) return out;
+            if (out.isFile() && UpdateVerifier.verify(c, out, info)) return out;
             //noinspection ResultOfMethodCallIgnored
             out.delete();
             for (int attempt = 0; attempt < 4 && !cancelled; attempt++) {
                 try {
-                    fetch(info, part, p);
+                    if (part.length() != info.size) fetch(info, part, p);
                     if (cancelled) return null;
-                    if (part.length() == info.size && verify(part, info) && part.renameTo(out)) return out;
-                    //noinspection ResultOfMethodCallIgnored
-                    part.delete();
+                    if (part.length() < info.size) continue;
+                    if (!part.renameTo(out)) return null;
+                    if (UpdateVerifier.verify(c, out, info)) return out;
+                    out.delete();
+                    return null;
                 } catch (Exception e) {
-                    sleep(1500L * (attempt + 1));
+                    if (attempt < 3 && !cancelled) sleep(500L * (attempt + 1));
                 }
             }
         } catch (Throwable ignored) {}
@@ -53,15 +55,22 @@ final class UpdateDownloader {
             part.delete();
             have = 0;
         }
-        HttpURLConnection h = (HttpURLConnection) new URL(info.url).openConnection();
+        HttpURLConnection h = UpdateConfig.open(info.url, have);
         try {
-            h.setConnectTimeout(UpdateConfig.CONNECT_TIMEOUT_MS);
-            h.setReadTimeout(UpdateConfig.READ_TIMEOUT_MS);
-            h.setRequestProperty("User-Agent", UpdateChecker.userAgent());
-            if (have > 0) h.setRequestProperty("Range", "bytes=" + have + "-");
             int code = h.getResponseCode();
             if (code == 200) have = 0;
-            else if (code != 206) throw new java.io.IOException("HTTP " + code);
+            else if (code == 206 || code == 416) {
+                String expected = "bytes " + have + "-" + (info.size - 1) + "/" + info.size;
+                if (code != 206 || !expected.equals(h.getHeaderField("Content-Range"))) {
+                    part.delete();
+                    throw new IOException("Unexpected download range");
+                }
+            } else throw new IOException("HTTP " + code);
+            int length = h.getContentLength();
+            if (length >= 0 && length != info.size - have) {
+                part.delete();
+                throw new IOException("Unexpected download length");
+            }
             try (InputStream in = h.getInputStream(); RandomAccessFile f = new RandomAccessFile(part, "rw")) {
                 f.setLength(have);
                 f.seek(have);
@@ -69,6 +78,7 @@ final class UpdateDownloader {
                 long done = have, lastTick = 0;
                 int n;
                 while (!cancelled && (n = in.read(buf)) > 0) {
+                    if (done + n > info.size) throw new IOException("Download exceeds declared size");
                     f.write(buf, 0, n);
                     done += n;
                     long now = System.currentTimeMillis();
@@ -85,7 +95,7 @@ final class UpdateDownloader {
     }
 
     static boolean verify(File f, UpdateInfo info) {
-        if (f.length() != info.size) return false;
+        if (f == null || !f.isFile() || f.length() != info.size) return false;
         try (InputStream in = new FileInputStream(f)) {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] buf = new byte[64 * 1024];
